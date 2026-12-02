@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Ofis</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <header id="topbar">
+    <div class="brand">Virtual Ofis</div>
+    <div id="clock">--:--</div>
+    <div id="conn" class="conn off" title="Hadisə axını">axın gözlənilir</div>
+  </header>
+
+  <aside id="panel">
+    <section>
+      <h2>Bu gün</h2>
+      <table id="stats"><tbody></tbody></table>
+    </section>
+    <section class="grow">
+      <h2>Hadisələr</h2>
+      <ol id="feed"></ol>
+    </section>
+    <p class="hint">Sürüşdür: fırlat · Təkər: yaxınlaşdır · Personaja klik: kart</p>
+  </aside>
+
+  <div id="card" hidden>
+    <button id="card-close" aria-label="Bağla">×</button>
+    <div id="card-body"></div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
