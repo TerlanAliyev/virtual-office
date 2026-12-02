@@ -18,12 +18,21 @@
   <div id="scene"></div>
 
   <header id="topbar">
-    <div class="brand">Virtual Ofis</div>
+    <div class="brand"><span class="logo"></span>Virtual Ofis</div>
     <div id="clock">--:--</div>
     <div id="conn" class="conn off" title="Hadisə axını">axın gözlənilir</div>
+    <div class="sep"></div>
+    <button id="btn-overview" title="Ümumi görünüş (0 / Esc)">🏢 ümumi</button>
+    <button id="btn-cinema" title="Kino rejimi (K)">🎬 kino</button>
+    <button id="btn-time" title="Vaxtı dəyiş">🕒 real vaxt</button>
+    <button id="btn-fx" title="Parıltı effektləri (zəif kompüterdə söndür)">✨ effektlər</button>
   </header>
 
   <aside id="panel">
+    <section>
+      <h2>Komanda</h2>
+      <ul id="team"></ul>
+    </section>
     <section>
       <h2>Bu gün</h2>
       <table id="stats"><tbody></tbody></table>
@@ -32,7 +41,7 @@
       <h2>Hadisələr</h2>
       <ol id="feed"></ol>
     </section>
-    <p class="hint">Sürüşdür: fırlat · Təkər: yaxınlaşdır · Personaja klik: kart</p>
+    <p class="hint">Sürüşdür: fırlat · Təkər: yaxınlaşdır · Klik: kart · İki klik: yaxınlaş · 1–9: agent · 0: ümumi · K: kino</p>
   </aside>
 
   <div id="card" hidden>
@@ -40,6 +49,17 @@
     <div id="card-body"></div>
   </div>
 
+  <div id="loading"><div class="spinner"></div>Ofis açılır…</div>
+
+  <script>
+    // Səhnə açılmasa, səbəbi ekranda görünsün
+    addEventListener('error', (e) => {
+      const box = document.getElementById('loading');
+      box.classList.remove('done');
+      box.insertAdjacentHTML('beforeend', '<pre style="color:#ff8a80;max-width:80vw;white-space:pre-wrap"></pre>');
+      box.lastChild.textContent = (e.message || 'Xəta') + (e.filename ? '\n' + e.filename + ':' + e.lineno : '');
+    });
+  </script>
   <script type="module" src="main.js"></script>
 </body>
 </html>
