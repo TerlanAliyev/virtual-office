@@ -554,8 +554,8 @@ export class Room {
       this.lastSkyDay = day;
     }
     const night = 1 - day;
-    for (const l of this.lampLights) l.intensity = night * 14 + 1.2;
-    for (const b of this.bulbs) b.emissiveIntensity = 0.3 + night * 3.2;
+    for (const l of this.lampLights) l.intensity = night * 9 + 0.8;
+    for (const b of this.bulbs) b.emissiveIntensity = 0.25 + night * 1.6;
     for (const p of this.sunPatches) p.material.opacity = day * 0.4;
     this.dust.material.opacity = day * 0.7;
     this.skyMat.color.setScalar(0.7 + day * 0.2);
