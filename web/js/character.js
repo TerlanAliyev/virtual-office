@@ -1,24 +1,12 @@
 // Personaj: fərdi görünüş (dəri, saç, eynək, rol aksesuarı), üz ifadələri (qırpma, gülüş),
-// jestlər (dartınma, qəhvə, telefon, sevinc), yeriş və marşrutlar.
+// jestlər (dartınma, qəhvə, telefon, sevinc, oyun, əl isitmə), Şaxta baba papağı, yeriş və marşrutlar.
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mat, box, sphere, html, rand, pick, nowS, seeded } from './util.js';
+import { CORR, ROOM_FRONT, INNER_Z, DOOR, SPOTS } from './layout.js';
 
-export const AISLE = 8.5;
-export const DOOR = { x: 8.5, z: 7.4 };
 const WALK_SPEED = 1.45;
 const WORK_TIMEOUT_S = 15 * 60;
-
-// Boş vaxt gedilən yerlər (otaqdakı əşyalara uyğun)
-const SPOTS = [
-  { id: 'coffee', x: 9.85, z: -6.5, face: Math.PI, say: '☕ qəhvə hazırlayır', gesture: 'sip' },
-  { id: 'water', x: 10.75, z: -3.6, face: Math.PI / 2, say: '💧 su içir', gesture: 'sip' },
-  { id: 'books', x: 10.85, z: 0.5, face: Math.PI / 2, say: '📚 kitab seçir', gesture: 'phone' },
-  { id: 'sofa', x: 9.35, z: 3.8, face: Math.PI / 2, say: '🛋️ dincəlir', gesture: 'stretch' },
-  { id: 'window', x: -10.75, z: -1, face: -Math.PI / 2, say: '🌇 pəncərədən baxır' },
-  { id: 'meeting', x: -8.95, z: 4.3, face: -Math.PI / 2, say: '🗣️ görüş masasında', gesture: 'phone' },
-  { id: 'printer', x: -10.5, z: 1.0, face: -Math.PI / 2, say: '🖨️ çapı götürür' },
-];
 const spotTaken = new Map();
 
 const SKIN = [0xf1c7a5, 0xe0ac85, 0xc68b62, 0x9a6440, 0xf5d6c0];
@@ -144,6 +132,13 @@ export class Character {
     phoneScreen.visible = false;
     this.arms[0].add(phoneScreen);
     this.phoneScreen = phoneScreen;
+    // Oyun pultu (gövdəyə bağlı, iki əlin arasında)
+    this.pad = new THREE.Group();
+    this.pad.add(box(0.2, 0.05, 0.1, 0x1b1b1b), sphere(0.012, 0xd9534f, 0.06, 0.03, 0, 6), sphere(0.012, 0x4caf7a, 0.04, 0.03, -0.02, 6));
+    this.pad.position.set(0, 1.22, 0.46);
+    this.pad.rotation.x = -0.5;
+    this.pad.visible = false;
+    body.add(this.pad);
 
     // Baş
     const head = this.head = new THREE.Group();
@@ -187,14 +182,18 @@ export class Character {
       }
       head.add(box(0.05, 0.01, 0.01, gm, 0, 0.03, 0.225));
     }
-    if (L.cap) {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.245, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), mat(L.cap));
-      cap.position.y = 0.02;
-      head.add(cap);
-      const brim = box(0.3, 0.025, 0.18, L.cap, 0, 0.06, 0.24);
-      brim.rotation.x = 0.15;
-      head.add(brim);
-    }
+    // Bayram: hamıya Şaxta baba papağı (ucu agentin rəngində pompon)
+    const hat = new THREE.Group();
+    hat.position.set(0, 0.13, -0.02);
+    hat.rotation.x = -0.25;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.42, 18), mat(0xc0262e, { roughness: 0.8 }));
+    cone.position.y = 0.2;
+    cone.rotation.z = 0.25;
+    cone.castShadow = true;
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.05, 8, 24), mat(0xf6f3ee, { roughness: 1 }));
+    brim.rotation.x = Math.PI / 2;
+    hat.add(cone, brim, sphere(0.06, mat(0xf6f3ee, { roughness: 1 }), -0.1, 0.4, 0, 10));
+    head.add(hat);
     if (L.headset) {
       const hm = mat(0x222222, { metalness: 0.4 });
       head.add(new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.022, 8, 28, Math.PI), hm));
@@ -275,7 +274,7 @@ export class Character {
   // ---------- Vəziyyət ----------
   placeAtSeat() {
     this.root.position.copy(this.desk.seat);
-    this.root.rotation.y = Math.PI;
+    this.root.rotation.y = this.desk.face ?? Math.PI;
     this.mode = 'sit';
     this.sitTarget = 1;
   }
@@ -301,13 +300,14 @@ export class Character {
     this.gestureUntil = nowS() + seconds;
     this.mug.visible = name === 'sip';
     this.phone.visible = this.phoneScreen.visible = name === 'phone';
-    this.smile.visible = name === 'cheer' || name === 'stretch';
+    this.pad.visible = name === 'game';
+    this.smile.visible = name === 'cheer' || name === 'stretch' || name === 'game' || name === 'warm';
     this.mouth.visible = !this.smile.visible;
   }
 
   endGesture() {
     this.gesture = null;
-    this.mug.visible = this.phone.visible = this.phoneScreen.visible = false;
+    this.mug.visible = this.phone.visible = this.phoneScreen.visible = this.pad.visible = false;
     this.smile.visible = false;
     this.mouth.visible = true;
   }
@@ -318,22 +318,21 @@ export class Character {
   }
 
   // ---------- Marşrutlar ----------
-  seatChain() {
-    const s = this.desk.seat;
-    return [{ x: s.x, z: s.z + 0.55 }, { x: s.x, z: this.desk.corrZ }];
-  }
-
-  routeTo(target) {
-    const aisle = target.x < 0 ? -AISLE : AISLE;
-    return [...this.seatChain(), { x: aisle, z: this.desk.corrZ }, { x: aisle, z: target.z }, target];
+  // desk.exit: oturacaqdan dəhlizə (CORR) qədər nöqtələr (otaq qapısından keçir)
+  routeTo(target, via = []) {
+    const first = via[0] || target;
+    return [...this.desk.exit, { x: first.x, z: CORR }, ...via, target];
   }
 
   routeFrom(from) {
-    const chain = this.seatChain().reverse();
     const seat = { x: this.desk.seat.x, z: this.desk.seat.z };
-    if (Math.abs(from.x) < AISLE - 0.3) return [{ x: from.x, z: this.desk.corrZ }, ...chain, seat];
-    const aisle = from.x < 0 ? -AISLE : AISLE;
-    return [{ x: aisle, z: from.z }, { x: aisle, z: this.desk.corrZ }, ...chain, seat];
+    if (from.z < ROOM_FRONT - 0.2 && !this.desk.guest) {
+      // Artıq öz otağındadır — qısa yol
+      return [{ x: from.x, z: INNER_Z }, { x: seat.x, z: INNER_Z }, seat];
+    }
+    const via = this.away?.via ? [...this.away.via].reverse() : [];
+    const lane = via.length ? via[via.length - 1] : from;
+    return [...via, { x: lane.x, z: CORR }, ...[...this.desk.exit].reverse(), seat];
   }
 
   walk(points, onArrive) {
@@ -349,14 +348,18 @@ export class Character {
     if (!free.length) { this.nextWander = nowS() + rand(20, 40); return; }
     const spot = pick(free);
     spotTaken.set(spot.id, this.id);
-    const target = { x: spot.x + rand(-0.12, 0.12), z: spot.z + rand(-0.12, 0.12) };
+    const jitter = spot.sit ? 0 : 0.12;
+    const target = { x: spot.x + rand(-jitter, jitter), z: spot.z + rand(-jitter, jitter) };
     this.away = spot;
-    this.walk(this.routeTo(target), () => {
+    this.walk(this.routeTo(target, spot.via || []), () => {
       this.mode = 'stand';
       this.root.rotation.y = spot.face;
+      this.sitTarget = spot.sit ? 1 : 0;
       this.say(spot.say, 4);
-      if (spot.gesture) this.startGesture(spot.gesture, rand(4, 8));
-      this.returnAt = nowS() + rand(7, 15);
+      const stay = rand(...(spot.stay || [7, 15]));
+      const long = spot.gesture === 'game' || spot.gesture === 'warm';
+      if (spot.gesture) this.startGesture(spot.gesture, long ? stay : rand(4, 8));
+      this.returnAt = nowS() + stay;
     });
   }
 
@@ -445,8 +448,10 @@ export class Character {
     this.arms.forEach((arm, i) => {
       const dir = i ? 1 : -1;
       let x, z = dir * 0.1;
-      const seated = this.mode === 'sit';
+      const seated = this.sitAmt > 0.5;
       if (this.gesture === 'cheer') { x = -2.9 + Math.sin(t * 12 + i) * 0.25; z = dir * 0.35; }
+      else if (this.gesture === 'game') { x = -1.2 + Math.sin(t * 14 + i * 2) * 0.05; z = -dir * 0.3; }
+      else if (this.gesture === 'warm') { x = -1.35 + Math.sin(t * 3 + i) * 0.06; z = -dir * 0.12; }
       else if (this.working && seated) x = -1.15 + Math.sin(t * 18 + i * 1.7) * 0.09;
       else if (moving) x = -swing * dir * 0.8;
       else if (this.gesture === 'stretch') { x = -3.0; z = dir * 0.15; }
@@ -460,6 +465,7 @@ export class Character {
     // Baş
     let yaw, pitch;
     if (this.gesture === 'phone') { yaw = 0.15; pitch = 0.45; }
+    else if (this.gesture === 'game') { yaw = Math.sin(t * 2.3) * 0.08; pitch = 0.05; }
     else if (this.gesture === 'stretch') { yaw = 0; pitch = -0.35; }
     else if (this.working) { yaw = Math.sin(t * 0.7) * 0.08; pitch = 0.12; }
     else { yaw = Math.sin(t * 0.35 + this.phase) * 0.5; pitch = Math.sin(t * 0.5 + this.phase) * 0.06; }

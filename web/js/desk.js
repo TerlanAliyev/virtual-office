@@ -173,7 +173,7 @@ function addRoleProps(g, id, w) {
 }
 
 // ---------- Ekran kətanı ----------
-function makeCodeLines() {
+export function makeCodeLines() {
   return Array.from({ length: 40 }, () => ({
     indent: Math.floor(Math.random() * 4),
     segs: Array.from({ length: 1 + Math.floor(Math.random() * 4) }, () => [20 + Math.random() * 60, CODE_COLORS[(Math.random() * CODE_COLORS.length) | 0]]),

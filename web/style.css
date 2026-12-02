@@ -1,10 +1,10 @@
 :root {
   --bg: #0f1115;
-  --panel: rgba(16, 18, 24, 0.78);
   --line: rgba(255, 255, 255, 0.08);
   --text: #ece9e3;
   --muted: #9a978f;
   --accent: #d97757;
+  --panel: rgba(22, 16, 14, 0.8);
   --ok: #5cdb95;
 }
 
@@ -38,6 +38,7 @@ html, body {
 }
 .brand { font-weight: 650; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
 .logo { width: 14px; height: 14px; border-radius: 4px; background: conic-gradient(from 45deg, #d97757, #e0a83a, #4caf7a, #4a7fd4, #9b6bd6, #d97757); box-shadow: 0 0 12px rgba(217,119,87,.6); }
+.brand .snow { color: #cfe6ff; text-shadow: 0 0 8px rgba(160,200,255,.8); animation: spin 8s linear infinite; display: inline-block; }
 #clock { font-variant-numeric: tabular-nums; color: var(--muted); }
 .sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; }
 .conn { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.06); color: var(--muted); }

@@ -12,13 +12,15 @@ import { buildDesk, drawScreen } from './js/desk.js';
 import { Character } from './js/character.js';
 import { Effects } from './js/effects.js';
 import { Cat } from './js/pet.js';
-import { nowS, hex, clamp01 } from './js/util.js';
+import { Cozy } from './js/cozy.js';
+import { DEPTS, DESK_Z, INNER_Z, ROOM_FRONT, CORR } from './js/layout.js';
+import { nowS, hex } from './js/util.js';
 
 // ---------- Sabitlər ----------
-const HOT_DESK_LEAVE_S = 6 * 60;
+const GUEST_LEAVE_S = 6 * 60;
 const POLL_MS = 1000;
 const PANEL_SHIFT = 160;
-const HOME = { pos: new THREE.Vector3(1, 15, 18.5), target: new THREE.Vector3(1.2, 0, -0.5) };
+const HOME = { pos: new THREE.Vector3(-0.6, 11.2, 14.2), target: new THREE.Vector3(-0.5, 0, 0.4) };
 
 const KNOWN = {
   'claude':              { title: 'Claude', role: 'Komanda rəhbəri', color: 0xd97757 },
@@ -75,7 +77,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.07;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minDistance = 3;
-controls.maxDistance = 45;
+controls.maxDistance = 30;
 controls.autoRotateSpeed = 0.45;
 
 function applyViewOffset() {
@@ -100,14 +102,18 @@ addEventListener('resize', () => {
   labels.setSize(innerWidth, innerHeight);
 });
 
-// İşıqlar — günəş sol pəncərələr tərəfdən
-const hemi = new THREE.HemisphereLight(0xfff6ea, 0x6b5f52, 0.6);
+// İşıqlar — ofis həmişə gecədir: zəif isti ümumi işıq + yuxarıdan kölgə salan yumşaq işıq;
+// əsas əhval-ruhiyyəni lampalar, kamin, yolka və girlandlar verir
+scene.background = new THREE.Color(0x0b0e16);
+scene.environmentIntensity = 0.1;
+renderer.toneMappingExposure = 1.0;
+const hemi = new THREE.HemisphereLight(0xffe2c0, 0x3a2a20, 0.38);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
-sun.position.set(-16, 17, 6);
+const sun = new THREE.DirectionalLight(0xffd9b0, 0.32);
+sun.position.set(3, 16, 8);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 14, bottom: -14, near: 1, far: 70 });
+Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 9, bottom: -9, near: 1, far: 40 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.02;
 sun.shadow.radius = 4;
@@ -115,72 +121,84 @@ scene.add(sun);
 
 // ---------- Dünya ----------
 const room = new Room(scene);
+const cozy = new Cozy(scene, room);
 const effects = new Effects(scene);
 effects.addSteam(room.steamSource);
 const cat = new Cat(scene);
+const guestSeats = cozy.guestSeats;
 
 const characters = new Map();
-const hotDesks = [];
 const allDesks = [];
 
-function makeDesk(x, z, opts) {
+function makeDesk(x, z, opts, dept) {
   const d = buildDesk(scene, x, z, opts);
-  room.bulbs.push(d.lampMat);
+  d.lampMat.emissiveIntensity = 1.6; // gecədir — stolüstü lampalar yanır
+  // Oturacaqdan otaq qapısına, oradan dəhlizə
+  d.exit = [{ x: d.seat.x, z: INNER_Z }, { x: dept.cx, z: INNER_Z }, { x: dept.cx, z: ROOM_FRONT }, { x: dept.cx, z: CORR }];
   allDesks.push(d);
   return d;
 }
 
-function layoutOffice(roster) {
-  const lead = makeDesk(0, -5.5, { wide: true, title: 'Claude · rəhbər', color: KNOWN.claude.color, id: 'claude' });
-  lead.corrZ = -3.2;
-  const lc = new Character(scene, 'claude', info('claude'), lead, { effects });
-  lc.meta = { description: 'Əsas sessiya: tapşırığı alır, kodu yazır, rol agentlərinə iş paylayır.' };
-  characters.set('claude', lc);
-  effects.addSteam(new THREE.Vector3(1.08, 0.9, -5.32)); // rəhbərin fincanı
-
-  const roles = roster.filter((a) => a.name !== 'claude');
-  const n = Math.max(roles.length, 1);
-  const span = Math.min(13, (n - 1) * 3.6);
-  roles.forEach((a, i) => {
-    const x = n === 1 ? 0 : -span / 2 + (span * i) / (n - 1);
-    const inf = info(a.name);
-    const d = makeDesk(x, -1.5, { title: inf.title, color: inf.color, id: a.name });
-    d.corrZ = 1.5;
-    const c = new Character(scene, a.name, inf, d, { effects });
-    c.meta = a;
-    characters.set(a.name, c);
-  });
-
-  for (const x of [-5.4, -1.8, 1.8, 5.4]) {
-    const d = makeDesk(x, 3.6, { color: 0x8d99a6 });
-    d.corrZ = 6.2;
-    d.occupant = null;
-    hotDesks.push(d);
-  }
-  const sign = document.createElement('canvas');
-  sign.width = 512; sign.height = 96;
-  const g = sign.getContext('2d');
-  g.fillStyle = 'rgba(80,70,60,.55)'; g.font = '600 44px Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('Müvəqqəti masalar', 256, 48);
-  const tex = new THREE.CanvasTexture(sign);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const hs = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.6), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
-  hs.rotation.x = -Math.PI / 2;
-  hs.position.set(0, 0.013, 5.75);
-  scene.add(hs);
+function deskXs(dept, n) {
+  if (dept.id === 'lead') return [-0.8];
+  if (n <= 1) return [dept.cx];
+  if (n === 2) return [dept.cx - 1.25, dept.cx + 1.25];
+  return [dept.cx - 1.6, dept.cx, dept.cx + 1.6];
 }
 
+// Departamentlərə bölgü: məlum agentlər öz otağına, digər rol agentləri ən boş otağa (maks. 3),
+// yer qalmasa ümumi masaya
+function layoutOffice(roster) {
+  const members = new Map(DEPTS.map((d) => [d.id, []]));
+  const names = ['claude', ...roster.map((a) => a.name).filter((n) => n !== 'claude')];
+  const overflow = [];
+  for (const name of names) {
+    const dept = DEPTS.find((d) => d.members.includes(name));
+    if (dept) { members.get(dept.id).push(name); continue; }
+    const free = DEPTS.filter((d) => d.id !== 'lead' && members.get(d.id).length < 3)
+      .sort((a, b) => members.get(a.id).length - members.get(b.id).length)[0];
+    if (free) members.get(free.id).push(name); else overflow.push(name);
+  }
+  for (const dept of DEPTS) {
+    const ids = members.get(dept.id);
+    const xs = deskXs(dept, ids.length);
+    ids.forEach((id, i) => {
+      const inf = info(id);
+      const d = makeDesk(xs[i], DESK_Z, { wide: id === 'claude', title: id === 'claude' ? 'Claude · rəhbər' : inf.title, color: inf.color, id }, dept);
+      const c = new Character(scene, id, inf, d, { effects });
+      c.meta = id === 'claude'
+        ? { description: 'Əsas sessiya: tapşırığı alır, kodu yazır, rol agentlərinə iş paylayır.' }
+        : roster.find((a) => a.name === id) || {};
+      characters.set(id, c);
+      if (id === 'claude') effects.addSteam(new THREE.Vector3(d.seat.x + 1.08, 0.9, DESK_Z + 0.18)); // rəhbərin fincanı
+    });
+  }
+  for (const name of overflow) {
+    const seat = guestSeats.find((g) => !g.occupant);
+    if (!seat) break;
+    const c = new Character(scene, name, info(name), seat, { effects });
+    c.meta = roster.find((a) => a.name === name) || {};
+    seat.occupant = c;
+    seat.group.visible = true;
+    characters.set(name, c);
+  }
+}
+
+// Tanınmayan agent (məs. Explore, Plan) gələndə ümumi masada noutbukla oturur
 function characterFor(id, { live }) {
   if (characters.has(id)) return characters.get(id);
-  let desk = hotDesks.find((d) => !d.occupant);
-  if (!desk) {
-    const idle = hotDesks.filter((d) => !d.occupant.working).sort((a, b) => a.occupant.idleSince - b.occupant.idleSince)[0];
+  let seat = guestSeats.find((d) => !d.occupant);
+  if (!seat) {
+    const idle = guestSeats
+      .filter((d) => d.occupant.temporary && !d.occupant.working)
+      .sort((a, b) => a.occupant.idleSince - b.occupant.idleSince)[0];
     if (!idle) return null;
     removeTemp(idle.occupant);
-    desk = idle;
+    seat = idle;
   }
-  const c = new Character(scene, id, info(id), desk, { temporary: true, effects });
-  desk.occupant = c;
+  const c = new Character(scene, id, info(id), seat, { temporary: true, effects });
+  seat.occupant = c;
+  seat.group.visible = true;
   characters.set(id, c);
   if (live) c.arriveFromDoor();
   renderTeam();
@@ -188,7 +206,7 @@ function characterFor(id, { live }) {
 }
 
 function removeTemp(c) {
-  if (c.desk.occupant === c) c.desk.occupant = null;
+  if (c.desk.occupant === c) { c.desk.occupant = null; c.desk.group.visible = false; }
   characters.delete(c.id);
   c.dispose();
   renderTeam();
@@ -336,7 +354,7 @@ async function poll() {
     offset = data.offset;
     if (firstLoad) {
       for (const c of [...characters.values()]) {
-        if (c.temporary && !c.working && nowS() - c.idleSince > HOT_DESK_LEAVE_S) removeTemp(c);
+        if (c.temporary && !c.working && nowS() - c.idleSince > GUEST_LEAVE_S) removeTemp(c);
       }
     }
     firstLoad = false;
@@ -352,22 +370,10 @@ function setConn(ok) {
   el.textContent = ok ? 'canlı' : 'server cavab vermir';
 }
 
-// ---------- Gün işığı ----------
-let dayFactor = 1;
-function updateDaylight() {
+// ---------- Saat ----------
+function updateClock() {
   const d = new Date();
-  const h = d.getHours() + d.getMinutes() / 60;
   $('#clock').textContent = d.toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' });
-  const forced = document.body.dataset.time;
-  dayFactor = forced === 'day' ? 1 : forced === 'night' ? 0 : clamp01(Math.min((h - 6) / 2, (20 - h) / 2));
-  const day = dayFactor;
-  scene.background = new THREE.Color(0x0e1320).lerp(new THREE.Color(0xd9e3ea), day);
-  sun.intensity = 0.15 + day * 1.9;
-  sun.color.set(day > 0 && day < 1 ? 0xffc28a : 0xfff2dd);
-  hemi.intensity = 0.15 + day * 0.35;
-  scene.environmentIntensity = 0.1 + day * 0.18;
-  renderer.toneMappingExposure = 0.88 + (1 - day) * 0.12;
-  room.setDaylight(day);
   room.drawClock(d);
 }
 
@@ -406,14 +412,6 @@ $('#btn-fx').onclick = () => {
   $('#btn-fx').classList.toggle('active', fxOn);
 };
 $('#btn-fx').classList.toggle('active', fxOn);
-$('#btn-time').onclick = () => {
-  const order = ['', 'day', 'night'];
-  const next = order[(order.indexOf(document.body.dataset.time || '') + 1) % 3];
-  document.body.dataset.time = next;
-  $('#btn-time').textContent = { '': '🕒 real vaxt', day: '☀️ gündüz', night: '🌙 gecə' }[next];
-  updateDaylight();
-};
-
 addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea')) return;
   if (e.key === '0' || e.key === 'Escape') { overview(); $('#card').hidden = true; }
@@ -474,7 +472,7 @@ function showCard(c) {
 
 function showCatCard() {
   const body = $('#card-body');
-  body.innerHTML = '<h3><span class="swatch" style="background:#e08a3c"></span>Bayt</h3><div class="sub">ofis pişiyi · ' + cat.status + '</div><p>Heç bir commit etmir, amma komandanın əhvalına cavabdehdir. Gecələr divanda yatır.</p>';
+  body.innerHTML = '<h3><span class="swatch" style="background:#e08a3c"></span>Pələng</h3><div class="sub">ofis pişiyi · ' + cat.status + '</div><p>Heç bir commit etmir, amma komandanın əhvalına cavabdehdir. Ən çox kaminin qarşısındakı xəz xalçada, bir də isti server şkafının yanında yatmağı sevir.</p>';
   $('#card').hidden = false;
 }
 
@@ -494,10 +492,6 @@ function updateScreens(dt) {
   for (const c of characters.values()) {
     for (const s of c.desk.screens) drawScreen(s, { working: c.working, color: c.info.color, title: c.info.title, dt: screenAcc });
   }
-  for (const d of hotDesks) {
-    if (d.occupant) continue;
-    for (const s of d.screens) drawScreen(s, { working: false, color: 0x56606e, title: 'boş', dt: screenAcc });
-  }
   screenAcc = 0;
 }
 
@@ -509,9 +503,8 @@ async function init() {
   } catch { /* server yoxdursa yalnız Claude oturur */ }
   layoutOffice(roster);
   const qs = new URLSearchParams(location.search);
-  if (qs.get('time') === 'day' || qs.get('time') === 'night') document.body.dataset.time = qs.get('time');
-  updateDaylight();
-  setInterval(updateDaylight, 1000);
+  updateClock();
+  setInterval(updateClock, 1000);
   setInterval(() => { refreshBoards(); renderTeamStates(); }, 1000);
   feedEl.innerHTML = '<li class="empty">Hələ hadisə yoxdur — agentlər dincəlir</li>';
   refreshBoards();
@@ -522,8 +515,11 @@ async function init() {
   flyTo(HOME.pos, HOME.target, 2.6);
   requestAnimationFrame(() => $('#loading').classList.add('done'));
   if (qs.get('demo') === '1') startDemo();
+  if (qs.get('wander') === '1') for (const c of characters.values()) c.nextWander = nowS() + 1 + Math.random() * 3; // test: tez gəzintiyə çıxsınlar
   if (qs.get('cam') === 'home') flyTo(HOME.pos, HOME.target, 0.01);
-  if (qs.get('cam') === 'close') flyTo(new THREE.Vector3(4, 5.5, 5.5), new THREE.Vector3(0, 0.8, -2), 0.01);
+  if (qs.get('cam') === 'close') flyTo(new THREE.Vector3(3, 4.2, 3.6), new THREE.Vector3(-0.5, 0.9, -3), 0.01);
+  if (qs.get('cam') === 'cozy') flyTo(new THREE.Vector3(0.5, 3.6, 7.5), new THREE.Vector3(4.5, 1.0, 3.0), 0.01);
+  if (qs.get('cam') === 'game') flyTo(new THREE.Vector3(-2.2, 3.4, 6.2), new THREE.Vector3(-6.2, 1.0, 3.0), 0.01);
 
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
@@ -534,12 +530,14 @@ async function init() {
     for (const c of [...characters.values()]) {
       c.update(dt, t);
       busy ||= c.working;
-      if (c.temporary && !c.working && !c.leaving && c.mode === 'sit' && now - c.idleSince > HOT_DESK_LEAVE_S) {
+      if (c.temporary && !c.working && !c.leaving && c.mode === 'sit' && now - c.idleSince > GUEST_LEAVE_S) {
         c.leave(() => removeTemp(c));
       }
     }
-    cat.update(dt, t, effects, dayFactor < 0.3);
+    const players = [...characters.values()].filter((c) => c.gesture === 'game').map((c) => c.info.color);
+    cat.update(dt, t, effects, true);
     room.update(dt, t, busy);
+    cozy.update(dt, t, players);
     effects.update(dt);
     updateScreens(dt);
     updateTween(dt);
